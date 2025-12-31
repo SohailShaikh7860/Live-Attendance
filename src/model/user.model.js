@@ -4,6 +4,7 @@ import bcrypt from 'bcrypt';
 const userSchema = new Schema({
     userId:{
         type: mongoose.Schema.Types.ObjectId,
+        unique: true
     },
     name:{
         type: String,
@@ -26,6 +27,10 @@ const userSchema = new Schema({
 })
 
 userSchema.pre('save', async function(){
+    if(this.isNew && !this.userId){
+        this.userId = this._id;
+    }
+    
     if(!this.isModified('password')){
         return;
     }

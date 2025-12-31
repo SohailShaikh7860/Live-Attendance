@@ -2,6 +2,8 @@ import express from 'express';
 import dotenv from 'dotenv';
 import {ConnectDB} from './DB/Database.js';
 import userRoutes from './routes/user.route.js';
+import classRoutes from './routes/class.route.js';
+import studentRoutes from './routes/student.route.js';
 dotenv.config();
 const app = express();
 
@@ -15,6 +17,8 @@ app.get('/', (req, res) => {
 
 
 app.use('/auth',userRoutes);
+app.use('/class', classRoutes);
+app.use('/students', studentRoutes);
 
 const startServer = async () => {
   try {
