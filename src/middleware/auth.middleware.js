@@ -39,3 +39,10 @@ export const requireTeacher = (req, res, next) => {
     }
     next();
 };
+
+export const requireStudent = (req, res, next) => {
+    if (req.role !== 'student') {
+        return res.status(403).json({ message: 'Access denied. Student role required' });
+    }
+    next();
+};
