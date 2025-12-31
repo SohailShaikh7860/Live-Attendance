@@ -11,8 +11,8 @@ export const createClass = async (req, res) => {
         
         if (!validationResult.success) {
             return res.status(400).json({ 
-                message: 'Validation failed', 
-                errors: validationResult.error.errors 
+                success: false,
+                error: 'Invalid request schema'
             });
         }
 
@@ -29,8 +29,12 @@ export const createClass = async (req, res) => {
 
         return res.status(201).json({ 
             success: true, 
-            message: 'Class created successfully', 
-            class: newClass 
+            data: {
+                _id: newClass._id,
+                className: newClass.className,
+                teacherId: newClass.teacherId,
+                studentIds: newClass.studentIds
+            }
         });
     } catch (error) {
         return res.status(500).json({ 
@@ -46,8 +50,8 @@ export const addStudent = async (req, res) => {
         
         if (!validationResult.success) {
             return res.status(400).json({ 
-                message: 'Validation failed', 
-                errors: validationResult.error.errors 
+                success: false,
+                error: 'Invalid request schema'
             });
         }
 
@@ -57,47 +61,48 @@ export const addStudent = async (req, res) => {
 
         
         if (!mongoose.Types.ObjectId.isValid(classId)) {
-            return res.status(400).json({ message: 'Invalid class ID format' });
+            return res.status(400).json({ success: false, error: 'Invalid request schema' });
         }
 
         if (!mongoose.Types.ObjectId.isValid(studentId)) {
-            return res.status(400).json({ message: 'Invalid student ID format' });
+            return res.status(400).json({ success: false, error: 'Invalid request schema' });
         }
 
        
         const classDoc = await Class.findById(classId);
         if (!classDoc) {
-            return res.status(404).json({ message: 'Class not found' });
+            return res.status(404).json({ success: false, error: 'Class not found' });
         }
 
         
         if (classDoc.teacherId.toString() !== teacherId.toString()) {
-            return res.status(403).json({ message: 'Access denied. You do not own this class' });
+            return res.status(403).json({ success: false, error: 'Forbidden, not class teacher' });
         }
 
        
         const student = await User.findById(studentId);
         if (!student) {
-            return res.status(404).json({ message: 'Student not found' });
+            return res.status(404).json({ success: false, error: 'Student not found' });
         }
 
         if (student.role !== 'student') {
-            return res.status(400).json({ message: 'User is not a student' });
+            return res.status(400).json({ success: false, error: 'Invalid request schema' });
         }
 
         
-        if (classDoc.studentIds.some(id => id.toString() === studentId)) {
-            return res.status(409).json({ message: 'Student is already in this class' });
+        if (!classDoc.studentIds.some(id => id.toString() === studentId)) {
+            classDoc.studentIds.push(new mongoose.Types.ObjectId(studentId));
+            await classDoc.save();
         }
-
-        
-        classDoc.studentIds.push(new mongoose.Types.ObjectId(studentId));
-        await classDoc.save();
 
         return res.status(200).json({ 
             success: true, 
-            message: 'Student added to class successfully', 
-            class: classDoc 
+            data: {
+                _id: classDoc._id,
+                className: classDoc.className,
+                teacherId: classDoc.teacherId,
+                studentIds: classDoc.studentIds
+            }
         });
     } catch (error) {
         return res.status(500).json({ 
@@ -114,14 +119,14 @@ export const getClass = async (req, res) => {
         const userRole = req.role;
 
         if (!mongoose.Types.ObjectId.isValid(classId)) {
-            return res.status(400).json({ message: 'Invalid class ID format' });
+            return res.status(400).json({ success: false, error: 'Invalid request schema' });
         }
 
         const classDoc = await Class.findById(classId)
             .populate('studentIds', 'name email _id');
 
         if (!classDoc) {
-            return res.status(404).json({ message: 'Class not found' });
+            return res.status(404).json({ success: false, error: 'Class not found' });
         }
 
         
@@ -132,7 +137,8 @@ export const getClass = async (req, res) => {
 
         if (!isTeacher && !isStudent) {
             return res.status(403).json({ 
-                message: 'Access denied. You must be the teacher of this class or an enrolled student' 
+                success: false,
+                error: 'Forbidden, not class teacher'
             });
         }
 
@@ -166,12 +172,12 @@ export const getMyAttendance = async (req, res) => {
         const studentId = req.userId;
 
         if (!mongoose.Types.ObjectId.isValid(classId)) {
-            return res.status(400).json({ message: 'Invalid class ID format' });
+            return res.status(400).json({ success: false, error: 'Invalid request schema' });
         }
 
         const classDoc = await Class.findById(classId);
         if (!classDoc) {
-            return res.status(404).json({ message: 'Class not found' });
+            return res.status(404).json({ success: false, error: 'Class not found' });
         }
 
         const isEnrolled = classDoc.studentIds.some(
@@ -180,28 +186,31 @@ export const getMyAttendance = async (req, res) => {
 
         if (!isEnrolled) {
             return res.status(403).json({ 
-                message: 'Access denied. You are not enrolled in this class' 
+                success: false,
+                error: 'Forbidden, not enrolled in class'
             });
         }
 
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000);
+
         const attendance = await Attendance.findOne({
             classId: classId,
-            studentId: studentId
+            studentId: studentId,
+            date: {
+                $gte: today,
+                $lt: tomorrow
+            }
         })
         .sort({ date: -1 })
         .limit(1);
 
-        if (!attendance) {
-            return res.status(404).json({ 
-                message: 'No attendance record found' 
-            });
-        }
-
         return res.status(200).json({
             success: true,
             data: {
-                classId: attendance.classId,
-                status: attendance.status
+                classId: classId,
+                status: attendance ? attendance.status : null
             }
         });
     } catch (error) {
@@ -218,8 +227,8 @@ export const markAttendance = async (req, res) => {
         
         if (!validationResult.success) {
             return res.status(400).json({ 
-                message: 'Validation failed', 
-                errors: validationResult.error.errors 
+                success: false,
+                error: 'Invalid request schema'
             });
         }
 
@@ -228,31 +237,32 @@ export const markAttendance = async (req, res) => {
         const teacherId = req.userId;
 
         if (!mongoose.Types.ObjectId.isValid(classId)) {
-            return res.status(400).json({ message: 'Invalid class ID format' });
+            return res.status(400).json({ success: false, error: 'Invalid request schema' });
         }
 
         if (!mongoose.Types.ObjectId.isValid(studentId)) {
-            return res.status(400).json({ message: 'Invalid student ID format' });
+            return res.status(400).json({ success: false, error: 'Invalid request schema' });
         }
 
         const classDoc = await Class.findById(classId);
         if (!classDoc) {
-            return res.status(404).json({ message: 'Class not found' });
+            return res.status(404).json({ success: false, error: 'Class not found' });
         }
 
         if (classDoc.teacherId.toString() !== teacherId.toString()) {
             return res.status(403).json({ 
-                message: 'Access denied. You do not own this class' 
+                success: false,
+                error: 'Forbidden, not class teacher'
             });
         }
 
         const student = await User.findById(studentId);
         if (!student) {
-            return res.status(404).json({ message: 'Student not found' });
+            return res.status(404).json({ success: false, error: 'Student not found' });
         }
 
         if (student.role !== 'student') {
-            return res.status(400).json({ message: 'User is not a student' });
+            return res.status(400).json({ success: false, error: 'Invalid request schema' });
         }
 
         const isEnrolled = classDoc.studentIds.some(
@@ -261,7 +271,8 @@ export const markAttendance = async (req, res) => {
 
         if (!isEnrolled) {
             return res.status(400).json({ 
-                message: 'Student is not enrolled in this class' 
+                success: false,
+                error: 'Invalid request schema'
             });
         }
 

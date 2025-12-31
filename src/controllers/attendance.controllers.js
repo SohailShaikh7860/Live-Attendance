@@ -9,8 +9,8 @@ export const startAttendance = async (req, res) => {
         
         if (!validationResult.success) {
             return res.status(400).json({ 
-                message: 'Validation failed', 
-                errors: validationResult.error.errors 
+                success: false,
+                error: 'Invalid request schema'
             });
         }
 
@@ -18,17 +18,18 @@ export const startAttendance = async (req, res) => {
         const teacherId = req.userId;
 
         if (!mongoose.Types.ObjectId.isValid(classId)) {
-            return res.status(400).json({ message: 'Invalid class ID format' });
+            return res.status(400).json({ success: false, error: 'Invalid request schema' });
         }
 
         const classDoc = await Class.findById(classId);
         if (!classDoc) {
-            return res.status(404).json({ message: 'Class not found' });
+            return res.status(404).json({ success: false, error: 'Class not found' });
         }
 
         if (classDoc.teacherId.toString() !== teacherId.toString()) {
             return res.status(403).json({ 
-                message: 'Access denied. You do not own this class' 
+                success: false,
+                error: 'Forbidden, not class teacher'
             });
         }
 
@@ -37,8 +38,7 @@ export const startAttendance = async (req, res) => {
         if (!result.success) {
             return res.status(409).json({
                 success: false,
-                message: result.message,
-                data: result.existingSession
+                error: result.message
             });
         }
 

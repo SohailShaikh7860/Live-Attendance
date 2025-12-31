@@ -6,7 +6,7 @@ export const authenticateToken = async (req, res, next) => {
         const authHeader = req.headers['authorization'];
         
         if (!authHeader) {
-            return res.status(401).json({ message: 'Access token is required' });
+            return res.status(401).json({ success: false, error: 'Unauthorized, token missing or invalid' });
         }
 
         const token = authHeader.startsWith('Bearer ') ? authHeader.split(' ')[1] : authHeader;
@@ -15,7 +15,7 @@ export const authenticateToken = async (req, res, next) => {
         const user = await User.findById(decoded.userId);
 
         if (!user) {
-            return res.status(404).json({ message: 'User not found' });
+            return res.status(401).json({ success: false, error: 'Unauthorized, token missing or invalid' });
         }
 
         req.user = user;
@@ -23,26 +23,23 @@ export const authenticateToken = async (req, res, next) => {
         req.role = decoded.role;
         next();
     } catch (error) {
-        if (error.name === 'JsonWebTokenError') {
-            return res.status(401).json({ message: 'Invalid token' });
+        if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') {
+            return res.status(401).json({ success: false, error: 'Unauthorized, token missing or invalid' });
         }
-        if (error.name === 'TokenExpiredError') {
-            return res.status(401).json({ message: 'Token expired' });
-        }
-        return res.status(500).json({ message: 'Authentication failed', error: error.message });
+        return res.status(500).json({ success: false, error: 'Authentication failed' });
     }
 };
 
 export const requireTeacher = (req, res, next) => {
     if (req.role !== 'teacher') {
-        return res.status(403).json({ message: 'Access denied. Teacher role required' });
+        return res.status(403).json({ success: false, error: 'Forbidden, teacher access required' });
     }
     next();
 };
 
 export const requireStudent = (req, res, next) => {
     if (req.role !== 'student') {
-        return res.status(403).json({ message: 'Access denied. Student role required' });
+        return res.status(403).json({ success: false, error: 'Forbidden, student access required' });
     }
     next();
 };

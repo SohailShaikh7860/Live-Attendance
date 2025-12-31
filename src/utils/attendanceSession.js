@@ -1,12 +1,11 @@
-// In-memory store for active attendance sessions
-// Format: { teacherId: { classId, startedAt } }
 
 const activeSessions = new Map();
 
 export const startSession = (teacherId, classId) => {
-    // Check if teacher already has an active session
-    if (activeSessions.has(teacherId)) {
-        const existingSession = activeSessions.get(teacherId);
+    const teacherIdStr = teacherId.toString();
+    
+    if (activeSessions.has(teacherIdStr)) {
+        const existingSession = activeSessions.get(teacherIdStr);
         return {
             success: false,
             message: 'You already have an active attendance session',
@@ -19,7 +18,7 @@ export const startSession = (teacherId, classId) => {
         startedAt: new Date()
     };
 
-    activeSessions.set(teacherId, session);
+    activeSessions.set(teacherIdStr, session);
     return {
         success: true,
         session
@@ -27,18 +26,27 @@ export const startSession = (teacherId, classId) => {
 };
 
 export const stopSession = (teacherId) => {
-    if (activeSessions.has(teacherId)) {
-        activeSessions.delete(teacherId);
+    const teacherIdStr = teacherId.toString();
+    if (activeSessions.has(teacherIdStr)) {
+        activeSessions.delete(teacherIdStr);
         return { success: true };
     }
     return { success: false, message: 'No active session found' };
 };
 
 export const getSession = (teacherId) => {
-    return activeSessions.get(teacherId) || null;
+    return activeSessions.get(teacherId.toString()) || null;
 };
 
 export const hasActiveSession = (teacherId) => {
     return activeSessions.has(teacherId);
 };
 
+export const getActiveSessionByClassId = (classId) => {
+    for (const [teacherId, session] of activeSessions.entries()) {
+        if (session.classId.toString() === classId.toString()) {
+            return { teacherId, session };
+        }
+    }
+    return null;
+};
